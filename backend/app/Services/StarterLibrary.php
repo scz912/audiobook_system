@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /* The books every account starts with, so no library opens empty: three
-   linear and three interactive books from the demo account. Each account
+   linear and three interactive books from the demo account, plus the
+   default books written in DefaultBooks (15 more, many in Malay). Each account
    gets its own private copy (like "Save a copy" from the hub), so a family
    can delete or change theirs without touching anyone else's.
 
@@ -46,7 +47,26 @@ class StarterLibrary
                 ->limit(self::INTERACTIVE_COUNT)
                 ->get();
 
-        return $linear->concat($interactive)->values();
+        return $linear->concat($interactive)
+            ->concat(DefaultBooks::originals())
+            ->unique('audiobook_id')
+            ->values();
+    }
+
+    /* The demo account: whoever owns the first linear starter book. Null
+       when none of them is found (a fresh database). */
+    public static function demoOwnerId(): ?string
+    {
+        foreach (self::LINEAR_TITLES as $title) {
+            $owner = self::finished()
+                ->where('audiobooks.book_format', 'linear')
+                ->whereRaw('LOWER(audiobooks.title) = ?', [mb_strtolower($title)])
+                ->value('audiobooks.caregiver_id');
+            if ($owner !== null) {
+                return $owner;
+            }
+        }
+        return null;
     }
 
     /* Give [caregiverId] a copy of each starter they don't have yet. Safe to

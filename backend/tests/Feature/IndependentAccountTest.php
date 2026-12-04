@@ -64,6 +64,7 @@ class IndependentAccountTest extends TestCase
             'pin'          => '1234',
             'account_type' => 'admin',
         ])->assertStatus(422);
-        $this->assertSame(0, Caregiver::count());
+        // (The default books' library account is the only one there.)
+        $this->assertSame(0, Caregiver::where('name', 'X')->count());
     }
 }

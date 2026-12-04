@@ -123,6 +123,8 @@ class StarterLibraryTest extends TestCase
         $this->assertSame(6, Audiobook::where('caregiver_id', $other->caregiver_id)->count());
     }
 
+    /* No demo books: sign-up still works, and the new account still gets
+       the default books (kept in a library account; see DefaultBooks). */
     public function test_no_demo_books_means_sign_up_still_works(): void
     {
         $this->postJson('/api/auth/register', [
@@ -130,6 +132,7 @@ class StarterLibraryTest extends TestCase
             'email' => 'first@example.test',
             'pin'   => '1234',
         ])->assertOk();
-        $this->assertSame(0, Audiobook::count());
+        $first = Caregiver::where('email', 'first@example.test')->value('caregiver_id');
+        $this->assertSame(15, Audiobook::where('caregiver_id', $first)->count());
     }
 }
