@@ -8,7 +8,8 @@
 # 3. In the background:
 #    - the queue worker, which draws AI book pictures (QUEUE_CONNECTION=database);
 #    - music:analyse, which tags background music the AI hasn't heard yet;
-#    - books:draw-defaults, which draws the default books' missing pictures.
+#    - books:draw-defaults, which draws the default books' missing pictures
+#      (retried a few times, so a run cut short finishes by itself).
 #    Their output goes to the Deploy Logs (and storage/logs), so errors show.
 # 4. Serve the app on Railway's port.
 
@@ -23,7 +24,13 @@ php artisan storage:link || true
 
 php artisan queue:work --sleep=1 --tries=1 --timeout=1800 &
 (php artisan music:analyse --retag 2>&1 | tee storage/logs/music-analyse.log) &
-(php artisan books:draw-defaults 2>&1 | tee storage/logs/draw-defaults.log) &
+# The default books' pictures: tried again every 15 minutes for the first
+# 1.5 hours, so a run cut short (a restart, a Gemini hiccup) finishes by
+# itself. Once every picture exists a try only checks: no Gemini requests.
+(for attempt in 1 2 3 4 5 6; do
+  php artisan books:draw-defaults 2>&1 | tee -a storage/logs/draw-defaults.log
+  sleep 900
+done) &
 
 # Several workers so one slow request (like making a story) doesn't hold up the rest.
 export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}"
