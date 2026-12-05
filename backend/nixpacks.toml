@@ -21,5 +21,7 @@ cmds = ["composer install --no-interaction --prefer-dist --optimize-autoloader -
 # starts at once; about 2 Gemini calls per track, once.
 # books:draw-defaults draws the default books' pictures that are still
 # missing (all of them the first time, about 63) and shares them with every
-# family's copy; once all are drawn it only checks. Also in the background.
-cmd = "php artisan migrate --force && (php artisan storage:link || true) && (php artisan queue:work --sleep=1 --tries=1 --timeout=1800 &) && ((php artisan music:analyse --retag > storage/logs/music-analyse.log 2>&1 || true) &) && ((php artisan books:draw-defaults > storage/logs/draw-defaults.log 2>&1 || true) &) && php artisan serve --host 0.0.0.0 --port $PORT"
+# family's copy; once all are drawn it only checks. Also in the background;
+# its output goes to Railway's Deploy Logs (and to storage/logs), so any
+# Gemini error shows there. php artisan gemini:check finds the cause.
+cmd = "php artisan migrate --force && (php artisan storage:link || true) && (php artisan queue:work --sleep=1 --tries=1 --timeout=1800 &) && ((php artisan music:analyse --retag > storage/logs/music-analyse.log 2>&1 || true) &) && ((php artisan books:draw-defaults 2>&1 | tee storage/logs/draw-defaults.log || true) &) && php artisan serve --host 0.0.0.0 --port $PORT"
