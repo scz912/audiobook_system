@@ -374,11 +374,20 @@ class DefaultBooks
         return $rows;
     }
 
-    /* Whose library holds the originals: the demo account that owns the
-       first starter book, or else a library account made for this (it is
-       never signed in to). With [create] false, null if there is none. */
+    /* Whose library holds the originals: the account that already has
+       them; else the demo account that owned the first starter books; else
+       a library account made for this (it is never signed in to). With
+       [create] false, null if there is none. */
     private static function ownerId(bool $create = true): ?string
     {
+        $holder = Audiobook::query()
+            ->whereNull('source_audiobook_id')
+            ->whereIn(DB::raw('LOWER(title)'), array_map('mb_strtolower', self::titles()))
+            ->orderBy('created_at')
+            ->value('caregiver_id');
+        if ($holder !== null) {
+            return $holder;
+        }
         $demo = StarterLibrary::demoOwnerId();
         if ($demo !== null) {
             return $demo;

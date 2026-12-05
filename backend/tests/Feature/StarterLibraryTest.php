@@ -5,13 +5,14 @@ namespace Tests\Feature;
 use App\Models\Audiobook;
 use App\Models\AudiobookPage;
 use App\Models\Caregiver;
+use App\Services\DefaultBooks;
 use App\Services\StarterLibrary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-/* Every account starts with its own copy of the demo account's starter
-   books, so no library opens empty. */
+/* Every account starts with its own copy of the default books, so no
+   library opens empty. The first six starter books are retired. */
 class StarterLibraryTest extends TestCase
 {
     use RefreshDatabase;
@@ -36,14 +37,15 @@ class StarterLibraryTest extends TestCase
         ]);
     }
 
-    private function book(Caregiver $owner, string $title, string $format = 'linear', string $status = 'available'): Audiobook
+    private function book(Caregiver $owner, string $title, string $format = 'linear', ?string $source = null): Audiobook
     {
         $book = Audiobook::create([
-            'caregiver_id' => $owner->caregiver_id,
-            'title'        => $title,
-            'book_format'  => $format,
-            'visibility'   => 'private',
-            'status'       => $status,
+            'caregiver_id'        => $owner->caregiver_id,
+            'title'               => $title,
+            'book_format'         => $format,
+            'visibility'          => 'private',
+            'status'              => 'available',
+            'source_audiobook_id' => $source,
         ]);
         foreach (['One.', 'Two.'] as $i => $text) {
             AudiobookPage::create([
@@ -55,43 +57,13 @@ class StarterLibraryTest extends TestCase
         return $book;
     }
 
-    // The demo account: the three linear titles, four interactive books
-    // (only the oldest three count) and one still making pictures.
-    private function demo(): Caregiver
+    public function test_the_starters_are_the_fifteen_default_books(): void
     {
-        $demo = $this->account('Demo');
-        foreach (StarterLibrary::LINEAR_TITLES as $title) {
-            $this->book($demo, $title);
-        }
-        $this->book($demo, 'Not a starter');
-        foreach (['Pick a pet', 'Which path?', 'Rainy day'] as $i => $title) {
-            $this->travel($i + 1)->minutes();
-            $this->book($demo, $title, 'interactive');
-        }
-        $this->travel(10)->minutes();
-        $this->book($demo, 'Too new', 'interactive');
-        $this->book($demo, 'Still drawing', 'interactive', 'processing');
-        return $demo;
-    }
-
-    public function test_starters_are_the_three_titles_and_the_oldest_three_interactive(): void
-    {
-        $this->demo();
-        $titles = StarterLibrary::sources()->pluck('title')->all();
-        $this->assertSame([
-            '3 Kids playing ball together',
-            'A tree with emotion',
-            'Rahsia di Sebalik Kulit Manggis',
-            'Pick a pet',
-            'Which path?',
-            'Rainy day',
-        ], $titles);
+        $this->assertSame(DefaultBooks::titles(), StarterLibrary::sources()->pluck('title')->all());
     }
 
     public function test_a_new_account_gets_its_own_private_copies(): void
     {
-        $demo = $this->demo();
-
         $this->postJson('/api/auth/register', [
             'name'  => 'New family',
             'email' => 'new@example.test',
@@ -100,27 +72,28 @@ class StarterLibraryTest extends TestCase
         $me = Caregiver::where('email', 'new@example.test')->first();
 
         $mine = Audiobook::where('caregiver_id', $me->caregiver_id)->get();
-        $this->assertCount(6, $mine);
-        $this->assertSame(3, $mine->where('book_format', 'interactive')->count());
+        $this->assertCount(15, $mine);
+        $this->assertSame(6, $mine->where('book_format', 'interactive')->count());
         foreach ($mine as $copy) {
             $this->assertSame('private', $copy->visibility);
             $this->assertNotNull($copy->source_audiobook_id);
-            $this->assertSame(2, $copy->pages()->count());
+            $this->assertSame(4, $copy->pages()->distinct()->count('page_number'));
         }
-        // The demo account's books are untouched.
-        $this->assertSame(9, Audiobook::where('caregiver_id', $demo->caregiver_id)->count());
+        // None of the retired starters.
+        foreach (['3 Kids playing ball together', 'A tree with emotion', 'Rahsia di Sebalik Kulit Manggis'] as $old) {
+            $this->assertNotContains($old, $mine->pluck('title')->all());
+        }
     }
 
     public function test_giving_again_adds_nothing_and_skips_books_they_already_have(): void
     {
-        $this->demo();
         $other = $this->account('Old family');
-        // Already has one, say from an older migration's copy.
-        $this->book($other, 'A tree with emotion');
+        // Already has one, say from an older copy.
+        $this->book($other, 'Haiwan di Zoo', 'interactive');
 
-        $this->assertSame(5, StarterLibrary::giveTo($other->caregiver_id));
+        $this->assertSame(14, StarterLibrary::giveTo($other->caregiver_id));
         $this->assertSame(0, StarterLibrary::giveTo($other->caregiver_id));
-        $this->assertSame(6, Audiobook::where('caregiver_id', $other->caregiver_id)->count());
+        $this->assertSame(15, Audiobook::where('caregiver_id', $other->caregiver_id)->count());
     }
 
     /* No demo books: sign-up still works, and the new account still gets
@@ -134,5 +107,38 @@ class StarterLibraryTest extends TestCase
         ])->assertOk();
         $first = Caregiver::where('email', 'first@example.test')->value('caregiver_id');
         $this->assertSame(15, Audiobook::where('caregiver_id', $first)->count());
+    }
+
+    public function test_the_six_old_starters_are_removed_everywhere(): void
+    {
+        $demo = $this->account('Demo');
+        $family = $this->account('Family');
+        $old = [
+            ['3 Kids playing ball together', 'linear'],
+            ['Rahsia di Sebalik Kulit Manggis', 'linear'],
+            ['A tree with emotion', 'linear'],
+            ['Favourite Fruit', 'interactive'],
+            ['favourite fruit 2', 'interactive'],
+            ['My Favourite Food', 'interactive'],
+        ];
+        foreach ($old as [$title, $format]) {
+            $original = $this->book($demo, $title, $format);
+            $this->book($family, $title, $format, $original->audiobook_id); // their copy
+        }
+        // Not retired: a different title, and a linear book with a retired interactive title.
+        $keep1 = $this->book($family, 'Favourite fruit salad', 'interactive');
+        $keep2 = $this->book($family, 'Favourite fruit', 'linear');
+
+        $this->assertSame(12, StarterLibrary::removeRetired());
+
+        $this->assertSame(0, Audiobook::where('caregiver_id', $demo->caregiver_id)->count());
+        $this->assertEqualsCanonicalizing(
+            [$keep1->audiobook_id, $keep2->audiobook_id],
+            Audiobook::where('caregiver_id', $family->caregiver_id)->pluck('audiobook_id')->all()
+        );
+        // Their pages went with them.
+        $this->assertSame(0, AudiobookPage::whereNotIn('audiobook_id', Audiobook::pluck('audiobook_id'))->count());
+        // The default books are untouched and still found.
+        $this->assertCount(15, DefaultBooks::originals());
     }
 }

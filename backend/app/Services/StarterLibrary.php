@@ -8,65 +8,89 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/* The books every account starts with, so no library opens empty: three
-   linear and three interactive books from the demo account, plus the
-   default books written in DefaultBooks (15 more, many in Malay). Each account
-   gets its own private copy (like "Save a copy" from the hub), so a family
-   can delete or change theirs without touching anyone else's.
+/* The books every account starts with, so no library opens empty: the
+   default books written in DefaultBooks (15 books, many in Malay). Each
+   account gets its own private copy (like "Save a copy" from the hub), so a
+   family can delete or change theirs without touching anyone else's.
 
-   Linear books are picked by title. Interactive ones are the demo
-   account's oldest finished interactive books. */
+   The first starters (three linear and three interactive books from the
+   demo account) were retired in December 2026; RETIRED names them so the
+   removal migration and the default books' owner lookup can find them. */
 class StarterLibrary
 {
-    public const LINEAR_TITLES = [
-        '3 Kids playing ball together',
-        'A tree with emotion',
-        'Rahsia di Sebalik Kulit Manggis',
+    /* The retired starters, by format and title (any letter case, either
+       spelling of "favourite"). */
+    public const RETIRED = [
+        'linear' => [
+            '3 kids playing ball together',
+            'rahsia di sebalik kulit manggis',
+            'a tree with emotion',
+        ],
+        'interactive' => [
+            'favourite fruit',
+            'favourite fruit 2',
+            'my favourite fruit',
+            'my favourite fruit 2',
+            'my favourite food',
+            'favourite food',
+        ],
     ];
 
-    public const INTERACTIVE_COUNT = 3;
-
-    /** The books to copy, oldest original first. Empty if none are found. */
+    /** The books to copy: the default books' originals. Empty if none yet. */
     public static function sources(): Collection
     {
-        $linear = collect(self::LINEAR_TITLES)
-            ->map(fn (string $title) => self::finished()
-                ->where('audiobooks.book_format', 'linear')
-                ->whereRaw('LOWER(audiobooks.title) = ?', [mb_strtolower($title)])
-                ->first())
-            ->filter()
-            ->values();
-
-        // The demo account: whoever owns the first linear starter.
-        $owner = $linear->first()?->caregiver_id;
-        $interactive = $owner === null
-            ? collect()
-            : self::finished()
-                ->where('audiobooks.book_format', 'interactive')
-                ->where('audiobooks.caregiver_id', $owner)
-                ->limit(self::INTERACTIVE_COUNT)
-                ->get();
-
-        return $linear->concat($interactive)
-            ->concat(DefaultBooks::originals())
-            ->unique('audiobook_id')
-            ->values();
+        return DefaultBooks::originals();
     }
 
-    /* The demo account: whoever owns the first linear starter book. Null
-       when none of them is found (a fresh database). */
+    /* The demo account from before the default books: whoever owns the
+       oldest retired starter that is still there. Null when there is none. */
     public static function demoOwnerId(): ?string
     {
-        foreach (self::LINEAR_TITLES as $title) {
+        foreach (self::RETIRED['linear'] as $title) {
             $owner = self::finished()
                 ->where('audiobooks.book_format', 'linear')
-                ->whereRaw('LOWER(audiobooks.title) = ?', [mb_strtolower($title)])
+                ->whereRaw('LOWER(audiobooks.title) = ?', [$title])
                 ->value('audiobooks.caregiver_id');
             if ($owner !== null) {
                 return $owner;
             }
         }
         return null;
+    }
+
+    /* Deletes every retired starter, in every account: the demo account's
+       originals and all families' copies (pages go with them; hub posts
+       sharing one go too). Returns how many books were removed. */
+    public static function removeRetired(): int
+    {
+        $removed = 0;
+        foreach (self::RETIRED as $format => $titles) {
+            $books = Audiobook::query()
+                ->whereIn(DB::raw('LOWER(TRIM(title))'), array_map(fn ($t) => self::normalise($t), $titles))
+                ->where(function ($q) use ($format) {
+                    $q->where('book_format', $format);
+                    if ($format === 'linear') {
+                        $q->orWhereNull('book_format'); // older books had no format
+                    }
+                })
+                ->get();
+            foreach ($books as $book) {
+                $book->delete();
+                $removed++;
+            }
+        }
+        // Also the US spelling ("favorite").
+        $us = array_map(fn ($t) => str_replace('favourite', 'favorite', $t), self::RETIRED['interactive']);
+        foreach (Audiobook::whereIn(DB::raw('LOWER(TRIM(title))'), $us)->where('book_format', 'interactive')->get() as $book) {
+            $book->delete();
+            $removed++;
+        }
+        return $removed;
+    }
+
+    private static function normalise(string $title): string
+    {
+        return mb_strtolower(trim($title));
     }
 
     /* Give [caregiverId] a copy of each starter they don't have yet. Safe to
