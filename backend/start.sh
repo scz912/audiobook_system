@@ -3,7 +3,8 @@
 # this, so it works with either builder - Railpack ignores nixpacks.toml).
 #
 # 1. Update the database. If this fails, stop: don't serve a half-migrated app.
-# 2. Link storage so uploaded pictures and audio can be reached.
+# 2. Put the shipped media in place and link storage so pictures and audio
+#    can be reached.
 # 3. In the background:
 #    - the queue worker, which draws AI book pictures (QUEUE_CONNECTION=database);
 #    - music:analyse, which tags background music the AI hasn't heard yet;
@@ -12,6 +13,12 @@
 # 4. Serve the app on Railway's port.
 
 php artisan migrate --force || exit 1
+
+# Media that ships with the app (built-in music, older pictures) is kept in
+# storage/app/seed, because a Railway Volume mounted on storage/app/public
+# hides whatever the repo put there. Copy in what's missing (never overwrite).
+mkdir -p storage/app/public
+cp -Rn storage/app/seed/. storage/app/public/ 2>/dev/null || true
 php artisan storage:link || true
 
 php artisan queue:work --sleep=1 --tries=1 --timeout=1800 &

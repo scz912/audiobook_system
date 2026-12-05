@@ -1,10 +1,7 @@
 *
 !.gitignore
 
-# Commit existing media so it deploys to Railway.
-# uploads = covers, page images, uploaded audio. bgm = music tracks.
-# tts stays ignored — those AI voice clips regenerate on playback.
-!uploads/
-!uploads/**
-!bgm/
-!bgm/**
+# Nothing in here is committed: it's where the app writes pictures, audio and
+# uploads while it runs (on Railway, a Volume, so they survive redeploys).
+# Media that must ship with the app (built-in music, older pictures) lives in
+# storage/app/seed and is copied in here when the server starts (start.sh).

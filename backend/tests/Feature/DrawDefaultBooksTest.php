@@ -71,6 +71,30 @@ class DrawDefaultBooksTest extends TestCase
         $this->assertSame(0, $calls);
     }
 
+    /* Without a Volume a redeploy deletes the picture files but the
+       database still names them: the next start draws them again, and the
+       families' copies get the new ones. */
+    public function test_pictures_whose_files_are_gone_are_drawn_again(): void
+    {
+        $family = $this->family();
+        $calls = 0;
+        $fail = false;
+        $this->fakeImages($calls, $fail);
+        $this->artisan('books:draw-defaults')->assertSuccessful();
+
+        Storage::disk('public')->deleteDirectory('uploads'); // the redeploy
+        $calls = 0;
+        $this->artisan('books:draw-defaults')->assertSuccessful();
+
+        $this->assertSame(DefaultBooks::originals()->sum(fn ($b) => $b->pages()->count()), $calls);
+        $copy = Audiobook::where('caregiver_id', $family->caregiver_id)->where('title', 'Rutin Pagi Ali')->first();
+        $onDisk = fn (?string $path) => $path && Storage::disk('public')->exists(substr($path, strlen('storage/')));
+        $this->assertTrue($onDisk($copy->cover_image));
+        foreach ($copy->pages as $page) {
+            $this->assertTrue($onDisk($page->image), "page {$page->page_number}");
+        }
+    }
+
     public function test_a_failed_run_is_finished_next_time(): void
     {
         $this->family();

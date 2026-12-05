@@ -147,8 +147,17 @@ Fix: backend service → **Variables/Settings → Volumes → New Volume**, moun
 ```
 /app/storage/app/public
 ```
-Now those files survive redeploys. (For a class demo you can skip this and just
-regenerate content, but it's one click to do it properly.)
+Now those files survive redeploys.
+
+Media that ships with the app (built-in music, older pictures) is committed in
+`storage/app/seed`, not in `storage/app/public` (a volume would hide it). On
+every start, `start.sh` copies anything missing from `seed` into
+`storage/app/public`, so it works with or without the volume. To ship a new
+picture or track with the app, commit it under `storage/app/seed`.
+
+Without a volume, every redeploy deletes the pictures made since the last one
+(the books then show no cover). The default books redraw theirs by themselves
+on the next start (`books:draw-defaults`); other books' pictures are lost.
 
 ---
 
