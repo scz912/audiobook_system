@@ -1,0 +1,23 @@
+#!/bin/sh
+# How the backend starts on Railway (railway.json and nixpacks.toml both run
+# this, so it works with either builder - Railpack ignores nixpacks.toml).
+#
+# 1. Update the database. If this fails, stop: don't serve a half-migrated app.
+# 2. Link storage so uploaded pictures and audio can be reached.
+# 3. In the background:
+#    - the queue worker, which draws AI book pictures (QUEUE_CONNECTION=database);
+#    - music:analyse, which tags background music the AI hasn't heard yet;
+#    - books:draw-defaults, which draws the default books' missing pictures.
+#    Their output goes to the Deploy Logs (and storage/logs), so errors show.
+# 4. Serve the app on Railway's port.
+
+php artisan migrate --force || exit 1
+php artisan storage:link || true
+
+php artisan queue:work --sleep=1 --tries=1 --timeout=1800 &
+(php artisan music:analyse --retag 2>&1 | tee storage/logs/music-analyse.log) &
+(php artisan books:draw-defaults 2>&1 | tee storage/logs/draw-defaults.log) &
+
+# Several workers so one slow request (like making a story) doesn't hold up the rest.
+export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}"
+exec php artisan serve --host 0.0.0.0 --port "${PORT:-8080}"

@@ -9,7 +9,11 @@ works over the internet (needed for the community modules).
 - The Flutter app then points at the Railway URL instead of `10.0.2.2`.
 
 Two config files are already committed for you:
-- `nixpacks.toml` — tells Railway how to build and start the app.
+- `start.sh` — how the app starts (migrate, storage link, queue worker, music
+  tagging, default-book pictures, then serve).
+- `railway.json` — tells Railway to start with `start.sh`, whichever builder it
+  uses (Railpack ignores `nixpacks.toml`).
+- `nixpacks.toml` — build settings for the older Nixpacks builder; also runs `start.sh`.
 - `.env.example` — the list of variables to set.
 
 ---
@@ -37,7 +41,8 @@ Two config files are already committed for you:
 1. In the same project: **New → GitHub Repo →** pick your backend repo.
 2. Open the new service → **Settings**:
    - **Root Directory:** `backend` (skip if the backend is its own repo).
-   - Railway auto-detects PHP via `composer.json` and uses `nixpacks.toml`.
+   - Railway auto-detects PHP via `composer.json` and starts the app with
+     `start.sh` (from `railway.json`).
 
 ---
 

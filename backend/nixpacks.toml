@@ -15,13 +15,7 @@ nixPkgs = ["...", "ffmpeg"]
 cmds = ["composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev"]
 
 [start]
-# music:analyse --retag has the AI listen to every track it hasn't heard yet
-# (the whole library on the first start, then only uploads it missed) and
-# replaces their genre and emotion tags. In the background, so the server
-# starts at once; about 2 Gemini calls per track, once.
-# books:draw-defaults draws the default books' pictures that are still
-# missing (all of them the first time, about 63) and shares them with every
-# family's copy; once all are drawn it only checks. Also in the background;
-# its output goes to Railway's Deploy Logs (and to storage/logs), so any
-# Gemini error shows there. php artisan gemini:check finds the cause.
-cmd = "php artisan migrate --force && (php artisan storage:link || true) && (php artisan queue:work --sleep=1 --tries=1 --timeout=1800 &) && ((php artisan music:analyse --retag > storage/logs/music-analyse.log 2>&1 || true) &) && ((php artisan books:draw-defaults 2>&1 | tee storage/logs/draw-defaults.log || true) &) && php artisan serve --host 0.0.0.0 --port $PORT"
+# The steps live in start.sh (migrate, storage link, queue worker, music
+# tagging, default-book pictures, then serve), shared with railway.json:
+# Railway's newer builder, Railpack, ignores this file.
+cmd = "sh start.sh"
