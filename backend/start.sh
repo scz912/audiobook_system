@@ -24,11 +24,14 @@ php artisan storage:link || true
 
 php artisan queue:work --sleep=1 --tries=1 --timeout=1800 &
 (php artisan music:analyse --retag 2>&1 | tee storage/logs/music-analyse.log) &
-# The default books' pictures: tried again every 15 minutes for the first
-# 1.5 hours, so a run cut short (a restart, a Gemini hiccup) finishes by
+# Missing pictures: the default books' (books:draw-defaults), then any
+# book's (books:draw-missing: AI books whose pictures failed, say when the
+# image credit ran out, and pictures whose files were lost). Tried again
+# every 15 minutes for the first 1.5 hours, so a run cut short finishes by
 # itself. Once every picture exists a try only checks: no Gemini requests.
 (for attempt in 1 2 3 4 5 6; do
   php artisan books:draw-defaults 2>&1 | tee -a storage/logs/draw-defaults.log
+  php artisan books:draw-missing 2>&1 | tee -a storage/logs/draw-missing.log
   sleep 900
 done) &
 
