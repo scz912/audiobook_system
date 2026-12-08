@@ -329,7 +329,7 @@ class DefaultBooks
             $book = Audiobook::create([
                 'caregiver_id'     => $owner,
                 'title'            => $spec['title'],
-                'author'           => 'Paige',
+                'author'           => null, // no author line in the player
                 'topic'            => $spec['topic'],
                 'category'         => $spec['category'],
                 'difficulty'       => $spec['difficulty'],
