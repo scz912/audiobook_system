@@ -291,6 +291,13 @@ class _WelcomePageState extends State<WelcomePage> {
             icon: Icons.mail_rounded,
             keyboard: TextInputType.emailAddress,
           ),
+          const SizedBox(height: 6),
+          // Without email, the name and PIN are how they sign in later.
+          Text(
+            context.tr('login.email_skip_hint'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF3B3570)),
+          ),
           const SizedBox(height: 12),
           _Field(
             controller: _pin,

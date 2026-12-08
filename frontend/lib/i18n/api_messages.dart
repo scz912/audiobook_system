@@ -29,6 +29,11 @@ const _prefixes = {
 };
 
 const _ms = <String, String>{
+  // Signing up and in without email.
+  'Someone already uses this name with this PIN. Choose another PIN, or add your email.':
+      'Nama dan PIN ini sudah digunakan. Pilih PIN lain, atau masukkan e-mel anda.',
+  'More than one account has this name and PIN. Please sign in with your email.':
+      'Lebih daripada satu akaun ada nama dan PIN ini. Sila log masuk dengan e-mel anda.',
   // From the app's own network code.
   'Not signed in': 'Anda belum log masuk',
   'Empty response': 'Tiada jawapan daripada pelayan',
@@ -69,7 +74,7 @@ const _ms = <String, String>{
   'No suggestions to apply': 'Tiada cadangan untuk digunakan',
   'Join the community first': 'Sila sertai komuniti dahulu',
   'Invite code not found': 'Kod jemputan tidak dijumpai',
-  'Invalid credentials': 'E-mel atau PIN salah',
+  'Invalid credentials': 'Nama, e-mel atau PIN salah',
   'Invalid PIN': 'PIN salah',
   'Current PIN is incorrect': 'PIN semasa salah',
   'Could not update page': 'Tidak dapat mengemas kini halaman',

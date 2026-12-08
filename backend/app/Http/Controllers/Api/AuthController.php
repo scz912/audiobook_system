@@ -46,6 +46,20 @@ class AuthController extends ApiController
             );
         }
 
+        /* No email or mobile: this account will sign in with its name and
+           PIN, so no other account without email may have the same name
+           and PIN (one with email signs in with its email instead). */
+        if (!$request->filled('email') && !$request->filled('mobile_number')
+            && $this->byNameAndPin($request->input('name'), $request->input('pin'))
+                ->contains(fn ($c) => empty($c->email) && empty($c->mobile_number))) {
+            $this->logWarn('Auth', 'register name and PIN taken');
+            return $this->errorResponse(
+                'Someone already uses this name with this PIN. Choose another PIN, or add your email.',
+                'NAME_PIN_TAKEN',
+                422
+            );
+        }
+
         try {
             $independent = $request->input('account_type') === 'independent';
             $caregiver = DB::transaction(function () use ($request, $independent) {
@@ -111,6 +125,8 @@ class AuthController extends ApiController
             'pin'           => 'required|digits:4',
             'email'         => 'nullable|email',
             'mobile_number' => 'nullable|string|max:20',
+            // An account made without email signs in with its name.
+            'name'          => 'nullable|string|max:100',
             'device_id'     => 'nullable|string|max:255',
             'device_name'   => 'nullable|string|max:255',
             'fcm_token'     => 'nullable|string|max:500',
@@ -127,12 +143,37 @@ class AuthController extends ApiController
             );
         }
 
-        // Find caregiver by email, mobile, or fall back to demo mode.
+        // Find caregiver by email, mobile, name, or fall back to demo mode.
         $query = Caregiver::query()->where('is_active', true);
         if ($request->filled('email')) {
             $query->where('email', $request->input('email'));
         } elseif ($request->filled('mobile_number')) {
             $query->where('mobile_number', $request->input('mobile_number'));
+        } elseif ($request->filled('name')) {
+            /* Name and PIN together pick the account (sign-up keeps that
+               pair unique for accounts without email). */
+            $matches = $this->byNameAndPin($request->input('name'), $request->input('pin'));
+            // An account with email may share the name and PIN; it signs in
+            // with its email, so the one without email is meant here.
+            if ($matches->count() > 1) {
+                $matches = $matches->filter(fn ($c) => empty($c->email) && empty($c->mobile_number))->values();
+            }
+            if ($matches->count() > 1) {
+                $this->logWarn('Auth', 'login name and PIN match several accounts');
+                return $this->errorResponse(
+                    'More than one account has this name and PIN. Please sign in with your email.',
+                    'NAME_AMBIGUOUS',
+                    409
+                );
+            }
+            if ($matches->isEmpty()) {
+                $this->logWarn('Auth', 'login invalid credentials (name)');
+                return $this->errorResponse('Invalid credentials', 'INVALID_CREDENTIALS', 401);
+            }
+            $this->logEvent('Auth', 'login success (name)', [
+                'caregiver_id' => $matches->first()->caregiver_id,
+            ]);
+            return $this->loginCaregiver($matches->first(), $request);
         } else {
             // Demo mode only works if there's just one caregiver.
             if (Caregiver::where('is_active', true)->count() !== 1) {
@@ -235,5 +276,19 @@ class AuthController extends ApiController
             return $this->errorResponse('Invalid PIN', 'INVALID_PIN', 401);
         }
         return $this->successResponse('OK');
+    }
+
+    // Active accounts with this name (any letter case) whose PIN is [pin].
+    private function byNameAndPin(?string $name, ?string $pin)
+    {
+        $name = trim((string) $name);
+        if ($name === '' || $pin === null) {
+            return collect();
+        }
+        return Caregiver::where('is_active', true)
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+            ->get()
+            ->filter(fn (Caregiver $c) => $c->verifyPin($pin))
+            ->values();
     }
 }

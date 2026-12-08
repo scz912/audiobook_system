@@ -54,11 +54,13 @@ class AuthState extends ChangeNotifier {
     required String pin,
     String? email,
     String? mobileNumber,
+    String? name,
   }) async {
     final resp = await DatabaseService.loginWithPin(
       pin: pin,
       email: email,
       mobileNumber: mobileNumber,
+      name: name,
     );
     return _handleAuthResponse(resp);
   }

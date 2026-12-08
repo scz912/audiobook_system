@@ -31,6 +31,9 @@ dependencies:
   # disappears on app restart. cached_network_image keeps a disk cache so
   # the second visit is instant.
   cached_network_image: ^3.4.1
+  # Its disk cache, used directly to download the default books' pictures
+  # ahead of time (services/offline_library.dart).
+  flutter_cache_manager: ^3.4.1
 
   # Audio file picking for the whole-book narration upload
   file_picker: ^8.0.0+1

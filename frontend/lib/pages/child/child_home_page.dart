@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -135,6 +136,13 @@ class _ChildHomePageState extends State<ChildHomePage> {
   }
 
   Future<void> _loadFeatured() async {
+    // Today's pick from the books saved on the phone at once; the fresh list follows.
+    final saved = await DatabaseService.savedContentList();
+    if (!mounted) return;
+    final savedReady = saved?.where((i) => i.status != 'processing').toList() ?? const [];
+    if (savedReady.isNotEmpty && _featured == null) {
+      setState(() => _featured = savedReady.first);
+    }
     final resp = await DatabaseService.getContentList();
     if (!mounted) return;
     if (resp.success && resp.data is List<ContentItem>) {
@@ -732,10 +740,11 @@ class _StartStoryCover extends StatelessWidget {
         width: 70,
         height: 70,
         child: (src != null && src.isNotEmpty)
-            ? Image.network(
-                src,
+            ? CachedNetworkImage(
+                imageUrl: src,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _fallback(),
+                memCacheWidth: 210,
+                errorWidget: (_, _, _) => _fallback(),
               )
             : _fallback(),
       ),

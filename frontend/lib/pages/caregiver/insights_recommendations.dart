@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -183,8 +184,8 @@ class _PickTile extends StatelessWidget {
                   width: 64,
                   height: 64,
                   child: (cover != null && cover.isNotEmpty)
-                      ? Image.network(cover, fit: BoxFit.cover, cacheWidth: 200,
-                          errorBuilder: (_, _, _) => _fallback())
+                      ? CachedNetworkImage(imageUrl: cover, fit: BoxFit.cover, memCacheWidth: 200,
+                          errorWidget: (_, _, _) => _fallback())
                       : _fallback(),
                 ),
               ),

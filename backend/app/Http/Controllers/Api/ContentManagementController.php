@@ -7,6 +7,7 @@ use App\Models\Audiobook;
 use App\Models\ChildProfile;
 use App\Models\ListeningHistory;
 use App\Models\MusicTrack;
+use App\Services\DefaultBooks;
 use App\Services\GeminiService;
 use App\Services\StarterLibrary;
 use Carbon\Carbon;
@@ -48,7 +49,10 @@ class ContentManagementController extends ApiController
             'language'    => $request->input('language'),
         ]);
         try {
+            // Pages and music loaded with the list in two queries, not two
+            // per book (the server is far from the app, so this adds up).
             $query = Audiobook::visibleTo($request->get('auth_caregiver')?->caregiver_id)
+                ->with(['pages', 'musicTrack'])
                 ->orderByDesc('created_at');
 
             if ($request->filled('filter_type')) {
@@ -806,7 +810,9 @@ class ContentManagementController extends ApiController
 
     private function serialize(Audiobook $item): array
     {
-        $track = $item->track_id ? MusicTrack::find($item->track_id) : null;
+        $track = $item->relationLoaded('musicTrack')
+            ? $item->musicTrack
+            : ($item->track_id ? MusicTrack::find($item->track_id) : null);
         $me = request()->get('auth_caregiver')?->caregiver_id;
         return [
             'audiobook_id'     => $item->audiobook_id,
@@ -831,6 +837,8 @@ class ContentManagementController extends ApiController
             'is_user_uploaded' => (bool) $item->is_user_uploaded,
             'status'           => $item->status,
             'visibility'       => $item->visibility,
+            // One of the default books (the app keeps these on the phone).
+            'is_default'       => DefaultBooks::isDefaultTitle($item->title),
             'is_mine'          => $item->isOwnedBy($me),
             'can_edit'         => $item->isOwnedBy($me),
             'track_id'         => $item->track_id,

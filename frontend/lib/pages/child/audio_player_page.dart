@@ -361,10 +361,11 @@ class _AudioPlayerPageState extends State<AudioPlayerPage> {
     }
 
     final settings = _readSettings();
-    final resp = await DatabaseService.getAudiobookData(widget.audiobookId!);
+    // From the phone if it's saved there (opens at once), else the server.
+    final resp = await DatabaseService.getAudiobookQuick(widget.audiobookId!);
     if (!mounted) return;
 
-    // getAudiobookData gives us a ready-made Audiobook in resp.data.
+    // getAudiobookQuick gives us a ready-made Audiobook in resp.data.
     if (resp.success && resp.data is Audiobook) {
       final book = resp.data as Audiobook;
       _audiobook = book;

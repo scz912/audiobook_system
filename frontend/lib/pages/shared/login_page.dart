@@ -37,9 +37,14 @@ class _LoginPageState extends State<LoginPage> {
     }
     setState(() => _busy = true);
     final auth = context.read<AuthState>();
+    // Email if it looks like one; otherwise the name of an account made
+    // without email.
+    final id = _emailCtrl.text.trim();
+    final isEmail = id.contains('@');
     final ok = await auth.login(
       pin: _pinCtrl.text,
-      email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
+      email: isEmail ? id : null,
+      name: !isEmail && id.isNotEmpty ? id : null,
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -117,10 +122,11 @@ class _LoginPageState extends State<LoginPage> {
                       TextField(
                         controller: _emailCtrl,
                         keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                         decoration: InputDecoration(
-                          hintText: context.tr('login.email'),
-                          prefixIcon: const Icon(Icons.mail_rounded, size: 26, color: _ink),
+                          hintText: context.tr('login.email_or_name'),
+                          prefixIcon: const Icon(Icons.account_circle_rounded, size: 26, color: _ink),
                         ),
                       ),
                       const SizedBox(height: 12),

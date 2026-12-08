@@ -25,6 +25,7 @@ import '../models/community/hub_comment.dart';
 import '../models/community/hub_post.dart';
 import '../models/community/member.dart';
 import 'api_service.dart';
+import 'offline_library.dart';
 
 class DatabaseService {
   DatabaseService._();
@@ -145,6 +146,8 @@ class DatabaseService {
     required String pin,
     String? email,
     String? mobileNumber,
+    // An account made without email signs in with its name.
+    String? name,
     String? deviceId,
     String? deviceName,
     String? fcmToken,
@@ -154,6 +157,7 @@ class DatabaseService {
       if (email != null && email.isNotEmpty) 'email': email,
       if (mobileNumber != null && mobileNumber.isNotEmpty)
         'mobile_number': mobileNumber,
+      if (name != null && name.isNotEmpty) 'name': name,
       'device_id': ?deviceId,
       'device_name': ?deviceName,
       'fcm_token': ?fcmToken,
@@ -164,6 +168,7 @@ class DatabaseService {
 
   static Future<ApiResponse> logout() async {
     final resp = await _post('/auth/logout');
+    await OfflineLibrary.clear(); // before the account id is forgotten
     await _clearSession();
     return resp;
   }
@@ -189,6 +194,7 @@ class DatabaseService {
     final caregiver = data['caregiver'];
     if (caregiver is Map<String, dynamic>) {
       await prefs.setString(kCaregiverId, caregiver['caregiver_id']?.toString() ?? '');
+      OfflineLibrary.accountChanged();
       await prefs.setString(kCaregiverName, caregiver['name']?.toString() ?? '');
       if (caregiver['email'] != null) {
         await prefs.setString(kCaregiverEmail, caregiver['email'].toString());
@@ -338,17 +344,38 @@ class DatabaseService {
 
   // audiobooks
 
+  /* A book with its pages. Saved on the phone each time (OfflineLibrary),
+     and the saved copy is used when the server can't be reached. */
   static Future<ApiResponse> getAudiobookData(String audiobookId) async {
     final resp = await _post('/audiobooks/$audiobookId');
     if (resp.success && resp.data is Map<String, dynamic>) {
+      final raw = resp.data as Map<String, dynamic>;
+      await OfflineLibrary.saveBook(audiobookId, raw);
       return ApiResponse(
         success: true,
         message: resp.message,
-        data: Audiobook.fromJson(resp.data as Map<String, dynamic>),
+        data: Audiobook.fromJson(raw),
       );
+    }
+    final saved = await OfflineLibrary.book(audiobookId);
+    if (saved != null) {
+      return ApiResponse(success: true, message: 'Saved copy', data: saved);
     }
     return resp;
   }
+
+  /* A book from the phone if it's saved there (instant), else from the
+     server. When it came from the phone, it is fetched again quietly in the
+     background so the next open has any changes. */
+  static Future<ApiResponse> getAudiobookQuick(String audiobookId) async {
+    final saved = await OfflineLibrary.book(audiobookId);
+    if (saved == null) return getAudiobookData(audiobookId);
+    getAudiobookData(audiobookId).ignore();
+    return ApiResponse(success: true, message: 'Saved copy', data: saved);
+  }
+
+  /// The book list last saved on the phone (shown while a fresh one loads).
+  static Future<List<ContentItem>?> savedContentList() => OfflineLibrary.list();
 
   // content management
 
@@ -378,6 +405,11 @@ class DatabaseService {
       if (ageGroup != null && ageGroup.isNotEmpty) 'age_group': ageGroup,
       if (language != null && language.isNotEmpty) 'language': language,
     });
+    final whole = filterType == null &&
+        (search ?? '').isEmpty &&
+        (category ?? '').isEmpty &&
+        (ageGroup ?? '').isEmpty &&
+        (language ?? '').isEmpty;
     if (resp.success && resp.data is Map<String, dynamic>) {
       final items = (resp.data as Map<String, dynamic>)['items'];
       final list = items is List
@@ -386,7 +418,22 @@ class DatabaseService {
               .map(ContentItem.fromJson)
               .toList()
           : <ContentItem>[];
+      if (whole && items is List) {
+        // Keep it on the phone, and get the default books ready in the background.
+        await OfflineLibrary.saveList(items);
+        OfflineLibrary.downloadAhead(list, (id) async {
+          final book = await getAudiobookData(id);
+          return book.data is Audiobook ? book.data as Audiobook : null;
+        }).ignore();
+      }
       return ApiResponse(success: true, message: resp.message, data: list);
+    }
+    // No connection: the list saved last time.
+    if (whole) {
+      final saved = await OfflineLibrary.list();
+      if (saved != null) {
+        return ApiResponse(success: true, message: 'Saved copy', data: saved);
+      }
     }
     return resp;
   }
@@ -401,6 +448,7 @@ class DatabaseService {
     String audiobookId,
     Map<String, dynamic> patch,
   ) async {
+    await OfflineLibrary.forget(audiobookId);
     final resp = await _post('/content/$audiobookId/update', body: patch);
     if (resp.success && resp.data is Map<String, dynamic>) {
       return ApiResponse(
@@ -413,7 +461,8 @@ class DatabaseService {
   }
 
   /* Delete a book. The database also removes its pages and history. */
-  static Future<ApiResponse> deleteContent(String audiobookId) {
+  static Future<ApiResponse> deleteContent(String audiobookId) async {
+    await OfflineLibrary.forget(audiobookId);
     return _post('/content/$audiobookId/delete');
   }
 
@@ -427,6 +476,7 @@ class DatabaseService {
     int? audioStartMs,
     String? imagePath,
   }) async {
+    await OfflineLibrary.forget(audiobookId);
     if (!await _hasNetworkConnection()) {
       return ApiResponse.failure(
         'No internet connection. Please check your network settings.',
@@ -478,7 +528,8 @@ class DatabaseService {
   static Future<ApiResponse> deleteAudiobookPage({
     required String audiobookId,
     required String pageId,
-  }) {
+  }) async {
+    await OfflineLibrary.forget(audiobookId);
     return _post('/content/$audiobookId/pages/$pageId/delete');
   }
 
@@ -584,6 +635,7 @@ class DatabaseService {
     bool isSplit = false,
     int? branchIndex,
   }) async {
+    await OfflineLibrary.forget(audiobookId);
     if (!await _hasNetworkConnection()) {
       return ApiResponse.failure(
         'No internet connection. Please check your network settings.',

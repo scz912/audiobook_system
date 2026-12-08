@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -81,6 +82,16 @@ class _StoryLibraryPageState extends State<StoryLibraryPage> {
         _loading = true;
         _error = null;
       });
+      // Show the books saved on the phone at once; the fresh list follows.
+      final saved = await DatabaseService.savedContentList();
+      if (!mounted) return;
+      if (saved != null && saved.isNotEmpty && _stories.isEmpty) {
+        setState(() {
+          _stories = saved;
+          _loading = false;
+        });
+        silent = true; // no spinner or error now: there's a list on screen
+      }
     }
     final ApiResponse resp = await DatabaseService.getContentList();
     if (!mounted) return;
@@ -585,16 +596,16 @@ class _CoverArt extends StatelessWidget {
     if (imageUrl != null && imageUrl!.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: Image.network(
-          imageUrl!,
+        // Kept on the phone after the first time (and downloaded ahead for
+        // the default books), so covers show at once.
+        child: CachedNetworkImage(
+          imageUrl: imageUrl!,
           fit: BoxFit.cover,
           width: double.infinity,
-          cacheWidth: 500, // grid covers are small; saves memory
-          errorBuilder: (_, _, _) => _placeholder(),
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
-            return _placeholder(loading: true);
-          },
+          memCacheWidth: 500, // grid covers are small; saves memory
+          fadeInDuration: const Duration(milliseconds: 150),
+          placeholder: (_, _) => _placeholder(loading: true),
+          errorWidget: (_, _, _) => _placeholder(),
         ),
       );
     }

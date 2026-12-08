@@ -25,6 +25,10 @@ class ContentItem {
   final bool canEdit; // this caregiver may change or delete it
   final String? language; // 'en' or 'ms'
   final DateTime? createdAt;
+  // Last changed on the server: a saved copy older than this is out of date.
+  final DateTime? updatedAt;
+  // One of the default books every account starts with (kept on the phone).
+  final bool isDefault;
   final String? trackId;
   final int bgmVolume; // 0-100
   final MusicTrack? musicTrack;
@@ -53,6 +57,8 @@ class ContentItem {
     this.canEdit = false,
     this.language,
     this.createdAt,
+    this.updatedAt,
+    this.isDefault = false,
     this.trackId,
     this.bgmVolume = 30,
     this.musicTrack,
@@ -84,6 +90,8 @@ class ContentItem {
       canEdit: safeBool(json['can_edit']),
       language: safeNullableString(json['language']),
       createdAt: safeDate(json['created_at']),
+      updatedAt: safeDate(json['updated_at']),
+      isDefault: safeBool(json['is_default']),
       trackId: safeNullableString(json['track_id']),
       bgmVolume: safeInt(json['bgm_volume']) ?? 30,
       musicTrack: rawTrack is Map<String, dynamic>

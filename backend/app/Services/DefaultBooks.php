@@ -241,6 +241,14 @@ class DefaultBooks
         return array_column(self::catalogue(), 'title');
     }
 
+    // Whether [title] is one of the default books' (any letter case).
+    public static function isDefaultTitle(?string $title): bool
+    {
+        static $titles = null;
+        $titles ??= array_map('mb_strtolower', self::titles());
+        return $title !== null && in_array(mb_strtolower(trim($title)), $titles, true);
+    }
+
     /* Makes each default book (pages and all) in the library account, if it
        isn't there yet. Returns the books made. */
     public static function install(): Collection
